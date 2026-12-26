@@ -5,7 +5,6 @@ import CommitmentCard from "./CommitmentCard";
 import { CATEGORIES, MONTHS, type Category, type Goal, type ListResult } from "../../lib/types";
 
 const ANON_KEY = "goals-wall-anon-key";
-const OWNER_KEY_STORAGE = "goals-wall-owner-key";
 const LOW_COUNT_THRESHOLD = 12;
 
 function getAnonKey(): string {
@@ -54,8 +53,6 @@ export default function Wall() {
   const [sort, setSort] = useState<"newest" | "mostCheered">("newest");
   const [cardGoal, setCardGoal] = useState<Goal | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [ownerKey, setOwnerKey] = useState<string | null>(null);
-  const [ownerMode, setOwnerMode] = useState(false);
   const [stickyVisible, setStickyVisible] = useState(false);
   const anonKeyRef = useRef<string>("");
   const formRef = useRef<HTMLElement>(null);
@@ -64,12 +61,6 @@ export default function Wall() {
   useEffect(() => {
     anonKeyRef.current = getAnonKey();
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-    const storedOwnerKey = window.localStorage.getItem(OWNER_KEY_STORAGE);
-    setOwnerKey(storedOwnerKey);
-    // Owner controls stay hidden from visitors. They only appear with the
-    // discreet ?owner=1 route or in a browser that already holds the key.
-    const ownerParam = new URLSearchParams(window.location.search).get("owner");
-    setOwnerMode(ownerParam === "1" || Boolean(storedOwnerKey));
   }, []);
 
   const load = useCallback(async () => {
@@ -144,41 +135,12 @@ export default function Wall() {
     if (!window.confirm(`Remove "${goal.goal}" from the wall? Cheers on it go too.`)) return;
     const res = await fetch(`/api/goals/${goal.id}`, {
       method: "DELETE",
-      headers: {
-        "x-anon-key": anonKeyRef.current,
-        ...(ownerKey ? { "x-owner-key": ownerKey } : {}),
-      },
+      headers: { "x-anon-key": anonKeyRef.current },
     });
     if (res.ok) load();
     else {
       const json = await res.json().catch(() => ({}));
       window.alert(json.error ?? "That pin could not be removed.");
-    }
-  }
-
-  async function claim(goal: Goal) {
-    const key = window.prompt("Enter the owner key to claim this pin as yours:");
-    if (!key) return;
-    const res = await fetch(`/api/goals/${goal.id}/claim`, {
-      method: "POST",
-      headers: { "x-anon-key": anonKeyRef.current, "x-owner-key": key },
-    });
-    if (res.ok) {
-      window.localStorage.setItem(OWNER_KEY_STORAGE, key);
-      setOwnerKey(key);
-      load();
-    } else {
-      const json = await res.json().catch(() => ({}));
-      window.alert(json.error ?? "Claim failed.");
-    }
-  }
-
-  function ownerSignIn() {
-    const key = window.prompt("Owner key (for moderation and claiming the founder pin):");
-    if (key) {
-      window.localStorage.setItem(OWNER_KEY_STORAGE, key);
-      setOwnerKey(key);
-      load();
     }
   }
 
@@ -278,7 +240,6 @@ export default function Wall() {
           ) : (
             <PinForm
               anonKeyRef={anonKeyRef}
-              ownerKey={ownerKey}
               onPinned={(goal) => {
                 load();
                 setCardGoal(goal);
@@ -424,12 +385,7 @@ export default function Wall() {
                       </svg>
                       {goal.cheerCount} {goal.cheeredByMe ? "Cheered" : "Cheer"}
                     </button>
-                    {ownerMode && goal.isFounder && !goal.claimed && !goal.mine && (
-                      <button className="small-btn" onClick={() => claim(goal)}>
-                        Claim as mine
-                      </button>
-                    )}
-                    {(goal.mine || (ownerMode && ownerKey)) && (
+                    {goal.mine && (
                       <button
                         className="small-btn danger"
                         onClick={() => remove(goal)}
@@ -463,14 +419,6 @@ export default function Wall() {
       <footer className="site-footer">
         <span>Built by Daniel Fuster</span>
         <span>One goal each. No hiding.</span>
-        {ownerMode &&
-          (ownerKey ? (
-            <span>Owner mode on</span>
-          ) : (
-            <button className="footer-owner" onClick={ownerSignIn}>
-              Owner sign in
-            </button>
-          ))}
       </footer>
 
       <div className={`sticky-cta${stickyVisible && !data?.myGoal ? " visible" : ""}`}>
@@ -522,11 +470,9 @@ function MyPin({
 
 function PinForm({
   anonKeyRef,
-  ownerKey,
   onPinned,
 }: {
   anonKeyRef: React.RefObject<string>;
-  ownerKey: string | null;
   onPinned: (goal: Goal) => void;
 }) {
   const [name, setName] = useState("");
@@ -562,7 +508,6 @@ function PinForm({
         headers: {
           "content-type": "application/json",
           "x-anon-key": anonKeyRef.current,
-          ...(ownerKey ? { "x-owner-key": ownerKey } : {}),
         },
         body: JSON.stringify({
           name: name.trim(),

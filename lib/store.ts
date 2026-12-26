@@ -30,7 +30,6 @@ interface GoalRow {
   createdAt: string;
   authorKey: string;
   isFounder: boolean;
-  claimed: boolean;
 }
 
 interface MemoryDb {
@@ -76,7 +75,6 @@ async function ensureSchema(q: ReturnType<typeof sql>) {
         deadline_month INT CHECK (deadline_month BETWEEN 1 AND 12),
         author_key TEXT NOT NULL,
         is_founder BOOLEAN NOT NULL DEFAULT false,
-        claimed BOOLEAN NOT NULL DEFAULT false,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
       await q.query(`CREATE UNIQUE INDEX IF NOT EXISTS goals_author_key_unique ON goals (author_key)`);
       await q.query(`CREATE INDEX IF NOT EXISTS goals_created_at_idx ON goals (created_at DESC)`);
@@ -85,8 +83,8 @@ async function ensureSchema(q: ReturnType<typeof sql>) {
         actor_key TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (goal_id, actor_key))`);
-      await q`INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder, claimed)
-        SELECT 'Daniel Fuster', 'Ship my first product', 'Personal', NULL, 'founder-unclaimed', true, false
+      await q`INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder)
+        SELECT 'Daniel Fuster', 'Ship my first product', 'Personal', NULL, 'founder-pin', true
         WHERE NOT EXISTS (SELECT 1 FROM goals WHERE name = 'Daniel Fuster' AND is_founder = true)`;
     })();
   }
@@ -127,11 +125,6 @@ export function validatePin(name: string, goal: string, category: string, deadli
   };
 }
 
-export function isOwnerKey(key: string | null): boolean {
-  const owner = process.env.OWNER_KEY;
-  return Boolean(owner && key && key === owner);
-}
-
 /* Rate limiting: sliding window per bucket key. In-memory, so on Vercel it
    is per-instance and best-effort. It blunts casual spam; it is not a
    substitute for a shared limiter if the wall gets hammered. */
@@ -159,7 +152,6 @@ function toGoal(row: GoalRow, cheerCount: number, cheeredByMe: boolean, anonKey:
     cheeredByMe,
     mine: row.authorKey === anonKey,
     isFounder: row.isFounder,
-    claimed: row.claimed,
   };
 }
 
@@ -181,7 +173,7 @@ export async function listGoals(opts: {
     const q = sql();
   await ensureSchema(q);
     const goalData = await q`
-      SELECT id, name, goal, category, deadline_month, created_at, author_key, is_founder, claimed
+      SELECT id, name, goal, category, deadline_month, created_at, author_key, is_founder
       FROM goals ORDER BY created_at DESC LIMIT 500`;
     const cheerData = await q`SELECT goal_id, actor_key FROM cheers`;
     rows = goalData.map((r) => ({
@@ -193,7 +185,6 @@ export async function listGoals(opts: {
       createdAt: new Date(r.created_at as string).toISOString(),
       authorKey: r.author_key as string,
       isFounder: Boolean(r.is_founder),
-      claimed: Boolean(r.claimed),
     }));
     cheerRows = cheerData.map((r) => ({
       goalId: Number(r.goal_id),
@@ -247,12 +238,12 @@ export async function createGoal(input: {
   goal: string;
   category: string;
   deadlineMonth: unknown;
-  ownerKey: string | null;
 }): Promise<Goal> {
   const clean = validatePin(input.name, input.goal, input.category, input.deadlineMonth);
-  const owner = isOwnerKey(input.ownerKey);
-  if (RESERVED_NAME.test(clean.name) && !owner)
-    throw new HttpError(403, "That name is reserved for the wall owner. Pin under your own name.");
+  // Invisible impersonation guard: the founder name cannot be pinned under.
+  // There is no owner mode or key anywhere in this app.
+  if (RESERVED_NAME.test(clean.name))
+    throw new HttpError(403, "That name is reserved. Pin under your own name.");
 
   if (useMemory()) {
     const db = memoryDb();
@@ -263,8 +254,7 @@ export async function createGoal(input: {
       ...clean,
       createdAt: new Date().toISOString(),
       authorKey: input.anonKey,
-      isFounder: owner && RESERVED_NAME.test(clean.name),
-      claimed: owner,
+      isFounder: false,
     };
     db.goals.unshift(row);
     return toGoal(row, 0, false, input.anonKey);
@@ -276,9 +266,9 @@ export async function createGoal(input: {
   if (existing.length > 0)
     throw new HttpError(409, "You already have a pin on the wall. One goal each. Remove it to pin a different one.");
   const inserted = await q`
-    INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder, claimed)
+    INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder)
     VALUES (${clean.name}, ${clean.goal}, ${clean.category}, ${clean.deadlineMonth},
-            ${input.anonKey}, ${owner && RESERVED_NAME.test(clean.name)}, ${owner})
+            ${input.anonKey}, false)
     RETURNING id, created_at`;
   return toGoal(
     {
@@ -286,8 +276,7 @@ export async function createGoal(input: {
       ...clean,
       createdAt: new Date(inserted[0].created_at as string).toISOString(),
       authorKey: input.anonKey,
-      isFounder: owner && RESERVED_NAME.test(clean.name),
-      claimed: owner,
+      isFounder: false,
     },
     0,
     false,
@@ -295,14 +284,13 @@ export async function createGoal(input: {
   );
 }
 
-export async function deleteGoal(id: number, anonKey: string, ownerKey: string | null) {
-  const owner = isOwnerKey(ownerKey);
+export async function deleteGoal(id: number, anonKey: string) {
   if (useMemory()) {
     const db = memoryDb();
     const row = db.goals.find((r) => r.id === id);
     if (!row) throw new HttpError(404, "That pin is already gone.");
-    if (row.authorKey !== anonKey && !owner)
-      throw new HttpError(403, "Only the person who pinned it, or the wall owner, can remove it.");
+    if (row.authorKey !== anonKey)
+      throw new HttpError(403, "Only the person who pinned it can remove it.");
     db.goals = db.goals.filter((r) => r.id !== id);
     db.cheers = db.cheers.filter((c) => c.goalId !== id);
     return;
@@ -311,8 +299,8 @@ export async function deleteGoal(id: number, anonKey: string, ownerKey: string |
   await ensureSchema(q);
   const rows = await q`SELECT author_key FROM goals WHERE id = ${id}`;
   if (rows.length === 0) throw new HttpError(404, "That pin is already gone.");
-  if (rows[0].author_key !== anonKey && !owner)
-    throw new HttpError(403, "Only the person who pinned it, or the wall owner, can remove it.");
+  if (rows[0].author_key !== anonKey)
+    throw new HttpError(403, "Only the person who pinned it can remove it.");
   await q`DELETE FROM goals WHERE id = ${id}`;
 }
 
@@ -347,33 +335,3 @@ export async function toggleCheer(id: number, anonKey: string): Promise<{ cheerC
   return { cheerCount: Number(count[0].n), cheeredByMe: existing.length === 0 };
 }
 
-/**
- * Owner claim: the seeded founder pin starts unclaimed under a placeholder
- * author key. Daniel opens the wall, taps "Claim as mine", enters OWNER_KEY,
- * and the pin is rebound to his browser identity. From then on it behaves
- * like his own pin (card access, one-pin rule, no self-cheer).
- */
-export async function claimGoal(id: number, anonKey: string, ownerKey: string | null) {
-  if (!isOwnerKey(ownerKey))
-    throw new HttpError(403, "Only the wall owner can claim a goal. Check the owner key.");
-  if (useMemory()) {
-    const db = memoryDb();
-    const row = db.goals.find((r) => r.id === id);
-    if (!row) throw new HttpError(404, "That pin is already gone.");
-    if (db.goals.some((r) => r.authorKey === anonKey && r.id !== id))
-      throw new HttpError(409, "This browser already has a pin. Remove it before claiming.");
-    row.authorKey = anonKey;
-    row.claimed = true;
-    row.isFounder = true;
-    return;
-  }
-  const q = sql();
-  await ensureSchema(q);
-  const mine = await q`SELECT id FROM goals WHERE author_key = ${anonKey} AND id <> ${id} LIMIT 1`;
-  if (mine.length > 0)
-    throw new HttpError(409, "This browser already has a pin. Remove it before claiming.");
-  const updated = await q`
-    UPDATE goals SET author_key = ${anonKey}, claimed = true, is_founder = true
-    WHERE id = ${id} RETURNING id`;
-  if (updated.length === 0) throw new HttpError(404, "That pin is already gone.");
-}

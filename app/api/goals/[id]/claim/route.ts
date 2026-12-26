@@ -1,15 +1,9 @@
 import { NextResponse } from "next/server";
-import { claimGoal } from "../../../../../lib/store";
-import { anonKeyFrom, handleError } from "../../../../../lib/api";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await ctx.params;
-    await claimGoal(Number(id), anonKeyFrom(req), req.headers.get("x-owner-key"));
-    return NextResponse.json({ ok: true });
-  } catch (err) {
-    return handleError(err);
-  }
+// There is no claim flow on this wall. This route exists only so old links
+// get a clean 404 instead of a stale handler.
+export async function POST() {
+  return NextResponse.json({ error: "Not found." }, { status: 404 });
 }

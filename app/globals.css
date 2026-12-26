@@ -368,10 +368,6 @@ fieldset.field { border: 0; padding: 0; margin-left: 0; margin-right: 0; }
   color: var(--muted); font-size: 14px;
 }
 @media (min-width: 881px) { .site-footer { padding-bottom: 34px; } }
-.footer-owner {
-  background: none; border: 0; color: var(--muted); font-size: 14px;
-  min-height: 44px; padding: 8px 4px; text-decoration: underline; text-underline-offset: 3px;
-}
 
 /* ---------- commitment card modal ---------- */
 .modal-overlay {

@@ -4,10 +4,9 @@
  * 1. Applies db/schema.sql (safe to re-run).
  * 2. Inserts the founder pin if it is not already on the wall:
  *    "Ship my first product", Daniel Fuster, Personal, no deadline.
- *    It starts unclaimed under a placeholder author key. Daniel then opens
- *    the site, taps "Claim as mine" on the pin, and enters OWNER_KEY to
- *    bind it to his browser. Edit the wording below before seeding if the
- *    final goal changes, or remove and re-pin as owner after claiming.
+ *    It sits on the wall as a normal cheerable pin with a Founder badge.
+ *    There is no owner mode or claim flow. Edit the wording below before
+ *    seeding if the final goal changes.
  *
  * Requires DATABASE_URL in the environment. No fake goals or cheers are
  * seeded, ever. The wall starts honest.
@@ -42,9 +41,8 @@ if (existing.length > 0) {
   console.log("Founder pin already on the wall, nothing to seed.");
 } else {
   await sql`
-    INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder, claimed)
+    INSERT INTO goals (name, goal, category, deadline_month, author_key, is_founder)
     VALUES (${FOUNDER.name}, ${FOUNDER.goal}, ${FOUNDER.category}, ${FOUNDER.deadlineMonth},
-            'founder-unclaimed', true, false)`;
+            'founder-pin', true)`;
   console.log(`Founder pin seeded: "${FOUNDER.goal}" (${FOUNDER.name}, ${FOUNDER.category}).`);
-  console.log("Next: open the site, tap Claim as mine on the pin, enter OWNER_KEY.");
 }

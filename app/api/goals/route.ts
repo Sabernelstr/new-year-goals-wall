@@ -31,7 +31,6 @@ export async function POST(req: Request) {
       goal: String(body.goal ?? ""),
       category: String(body.category ?? ""),
       deadlineMonth: body.deadlineMonth ?? null,
-      ownerKey: req.headers.get("x-owner-key"),
     });
     return NextResponse.json({ goal }, { status: 201 });
   } catch (err) {

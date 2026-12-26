@@ -23,7 +23,6 @@ export interface Goal {
   cheeredByMe: boolean;
   mine: boolean;
   isFounder: boolean;
-  claimed: boolean;
 }
 
 export interface ListResult {

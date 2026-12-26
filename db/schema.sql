@@ -9,7 +9,6 @@ CREATE TABLE IF NOT EXISTS goals (
   deadline_month INT CHECK (deadline_month BETWEEN 1 AND 12),
   author_key     TEXT NOT NULL,
   is_founder     BOOLEAN NOT NULL DEFAULT false,
-  claimed        BOOLEAN NOT NULL DEFAULT false,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

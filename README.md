@@ -76,7 +76,6 @@ Then set the environment variables (see `.env.example`):
 | Variable | What it is |
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string |
-| `OWNER_KEY` | Long random string. Lets Daniel claim the founder pin, pin as Daniel Fuster, and moderate any pin |
 | `NEXT_PUBLIC_SITE_URL` | Public URL, used in share text and link previews |
 
 Apply the schema and seed the founder pin:
@@ -92,35 +91,27 @@ founder pin if missing: "Ship my first product", Daniel Fuster, Personal,
 no deadline. Edit the wording in `scripts/seed.mjs` before seeding if the
 final goal changes. Nothing else is seeded.
 
-### Claiming the founder pin
+### No admin mode
 
-The seeded pin starts unclaimed. Owner controls are hidden from normal
-visitors: nobody sees a claim button, an owner button, or an owner key
-prompt. To claim, Daniel first sets his own `OWNER_KEY` value in the
-Vercel project environment variables (the value set at launch was saved as
-a sensitive variable and cannot be viewed again, so replace it with a long
-random phrase saved in a password manager), redeploys production, then
-opens the site with the discreet owner route:
-`https://new-year-goals-wall.vercel.app/?owner=1`. Only there does
-**Claim as mine** appear on the founder pin; entering `OWNER_KEY` rebinds
-the pin to his browser identity, so card access, the one-pin rule, and no
-self-cheer apply from then on. The name "Daniel Fuster" is reserved:
-anonymous visitors cannot pin under it without the owner key.
+There is no owner mode, no claim flow, and no admin key anywhere in this
+app. The founder pin sits on the wall as a normal cheerable pin with a
+Founder badge. A pin can only be removed by the browser identity that
+created it. The one invisible protection is that the name "Daniel Fuster"
+is reserved, so nobody can pin under it and impersonate the founder; they
+just see a plain "That name is reserved." message.
 
-Owner moderation uses the same route: open `/?owner=1`, tap **Owner sign
-in** in the footer, enter `OWNER_KEY`, and a Remove button appears on
-every pin (visible on touch and keyboard focus, not hover-only). A browser
-that already holds the key keeps owner mode without the query parameter.
+If spam ever lands on the wall, moderation is done directly in the Neon
+database: delete the offending row from the `goals` table and its cheers
+go with it.
 
 ## Deploy on Vercel
 
 1. Push this repo to GitHub (see below).
 2. Import it in Vercel, or deploy the folder directly. Framework preset:
    Next.js. No build settings to change.
-3. Add `DATABASE_URL`, `OWNER_KEY`, and `NEXT_PUBLIC_SITE_URL` (the
-   production domain) in Project Settings, then Environment Variables.
-4. Deploy, run `npm run seed` against the production database, open the
-   site, and claim the founder pin.
+3. Add `DATABASE_URL` and `NEXT_PUBLIC_SITE_URL` (the production domain)
+   in Project Settings, then Environment Variables.
+4. Deploy and run `npm run seed` against the production database.
 5. Check the link preview (Open Graph image at `/og.png`) by pasting the URL
    into a chat or post draft before announcing.
 
@@ -147,7 +138,8 @@ secrets.
 - Rate limits (posting and cheering) are in-memory and per server instance,
   so on Vercel they blunt casual spam rather than stop a determined flood.
 - Posts with links are rejected, and a small profanity blocklist is applied.
-  There is no report button yet; owner moderation covers launch scale.
+  There is no report button and no in-app moderation. If spam lands,
+  delete the row directly in the Neon database.
 - The wall list loads up to 500 goals server-side and shows 200. Fine for
   launch; add pagination if it ever outgrows that.
 
