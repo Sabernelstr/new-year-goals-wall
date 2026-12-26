@@ -55,6 +55,7 @@ export default function Wall() {
   const [cardGoal, setCardGoal] = useState<Goal | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  const [ownerMode, setOwnerMode] = useState(false);
   const [stickyVisible, setStickyVisible] = useState(false);
   const anonKeyRef = useRef<string>("");
   const formRef = useRef<HTMLElement>(null);
@@ -63,7 +64,12 @@ export default function Wall() {
   useEffect(() => {
     anonKeyRef.current = getAnonKey();
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-    setOwnerKey(window.localStorage.getItem(OWNER_KEY_STORAGE));
+    const storedOwnerKey = window.localStorage.getItem(OWNER_KEY_STORAGE);
+    setOwnerKey(storedOwnerKey);
+    // Owner controls stay hidden from visitors. They only appear with the
+    // discreet ?owner=1 route or in a browser that already holds the key.
+    const ownerParam = new URLSearchParams(window.location.search).get("owner");
+    setOwnerMode(ownerParam === "1" || Boolean(storedOwnerKey));
   }, []);
 
   const load = useCallback(async () => {
@@ -418,12 +424,12 @@ export default function Wall() {
                       </svg>
                       {goal.cheerCount} {goal.cheeredByMe ? "Cheered" : "Cheer"}
                     </button>
-                    {goal.isFounder && !goal.claimed && !goal.mine && (
+                    {ownerMode && goal.isFounder && !goal.claimed && !goal.mine && (
                       <button className="small-btn" onClick={() => claim(goal)}>
                         Claim as mine
                       </button>
                     )}
-                    {(goal.mine || ownerKey) && (
+                    {(goal.mine || (ownerMode && ownerKey)) && (
                       <button
                         className="small-btn danger"
                         onClick={() => remove(goal)}
@@ -457,13 +463,14 @@ export default function Wall() {
       <footer className="site-footer">
         <span>Built by Daniel Fuster</span>
         <span>One goal each. No hiding.</span>
-        {ownerKey ? (
-          <span>Owner mode on</span>
-        ) : (
-          <button className="footer-owner" onClick={ownerSignIn}>
-            Owner
-          </button>
-        )}
+        {ownerMode &&
+          (ownerKey ? (
+            <span>Owner mode on</span>
+          ) : (
+            <button className="footer-owner" onClick={ownerSignIn}>
+              Owner sign in
+            </button>
+          ))}
       </footer>
 
       <div className={`sticky-cta${stickyVisible && !data?.myGoal ? " visible" : ""}`}>

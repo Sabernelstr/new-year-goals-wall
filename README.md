@@ -94,15 +94,23 @@ final goal changes. Nothing else is seeded.
 
 ### Claiming the founder pin
 
-The seeded pin starts unclaimed. Daniel opens the site, taps **Claim as
-mine** on the pin, and enters `OWNER_KEY`. The pin is rebound to his browser
-identity: card access, one-pin rule, and no self-cheer all apply from then
-on. The name "Daniel Fuster" is reserved: anonymous visitors cannot pin
-under it without the owner key.
+The seeded pin starts unclaimed. Owner controls are hidden from normal
+visitors: nobody sees a claim button, an owner button, or an owner key
+prompt. To claim, Daniel first sets his own `OWNER_KEY` value in the
+Vercel project environment variables (the value set at launch was saved as
+a sensitive variable and cannot be viewed again, so replace it with a long
+random phrase saved in a password manager), redeploys production, then
+opens the site with the discreet owner route:
+`https://new-year-goals-wall.vercel.app/?owner=1`. Only there does
+**Claim as mine** appear on the founder pin; entering `OWNER_KEY` rebinds
+the pin to his browser identity, so card access, the one-pin rule, and no
+self-cheer apply from then on. The name "Daniel Fuster" is reserved:
+anonymous visitors cannot pin under it without the owner key.
 
-Owner moderation: tap **Owner** in the footer, enter `OWNER_KEY`, and a
-Remove button appears on every pin (visible on touch and keyboard focus,
-not hover-only).
+Owner moderation uses the same route: open `/?owner=1`, tap **Owner sign
+in** in the footer, enter `OWNER_KEY`, and a Remove button appears on
+every pin (visible on touch and keyboard focus, not hover-only). A browser
+that already holds the key keeps owner mode without the query parameter.
 
 ## Deploy on Vercel
 
